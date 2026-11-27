@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>redbtn skills</title>
+  <meta name="description" content="Public skills for the redbtn platform. Each skill is a single markdown document an agent can fetch to become competent at one part of the platform.">
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:system-ui,-apple-system,sans-serif;background:#0a0a0a;color:#e5e5e5;min-height:100vh;padding:3rem 1.5rem}
+    .wrap{max-width:720px;margin:0 auto}
+    .brand{display:flex;align-items:center;gap:.875rem;margin-bottom:1.5rem}
+    .brand img{width:44px;height:44px}
+    .brand .name{font-size:1.5rem;font-weight:700;color:#fafafa}
+    .brand .name span{color:#ef4444}
+    p.lede{color:#a3a3a3;line-height:1.7;margin-bottom:2rem}
+    p.lede code, .skill code{font-family:ui-monospace,monospace;font-size:.875em;background:#1a1a1a;border:1px solid #333;border-radius:.375rem;padding:.1rem .4rem;color:#f97316}
+    h2{font-size:1rem;text-transform:uppercase;letter-spacing:.08em;color:#737373;margin-bottom:1rem}
+    .skill{border:1px solid #262626;border-radius:.75rem;padding:1.25rem 1.5rem;background:#111;margin-bottom:1rem}
+    .skill h3{font-size:1.25rem;margin-bottom:.5rem}
+    .skill h3 a{color:#fafafa;text-decoration:none}
+    .skill h3 a:hover{color:#ef4444}
+    .skill p{color:#a3a3a3;line-height:1.6;margin-bottom:.75rem}
+    .skill .links a{color:#f97316;text-decoration:none;margin-right:1.25rem;font-size:.9rem}
+    .skill .links a:hover{text-decoration:underline}
+    .meta{color:#525252;font-size:.85rem;line-height:1.7;margin-top:2rem}
+    .meta a{color:#a3a3a3}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <img src="https://accounts.redbtn.io/logo.png" alt="redbtn logo">
+      <div class="name">redbtn <span>skills</span></div>
+    </div>
+    <p class="lede">
+      Public skills for the redbtn platform. Each skill is a single markdown
+      document that any agent can fetch to become competent at one part of the
+      platform, no install step, no SDK. Point an agent at a skill URL and it
+      knows how the platform works. Agents that prefer structured data can
+      read the <a href="/index.json" style="color:#f97316">machine readable index</a>,
+      and a markdown version of this page lives at <code>/index.md</code>.
+    </p>
+    <h2>Skills</h2>
+    <div class="skill">
+      <h3><a href="/mcp">mcp</a></h3>
+      <p>Use the redbtn MCP gateway: one hosted endpoint with live tools
+      across the redbtn platform and the services connected to your redbtn
+      account. Teaches the namespace map, the auth model, and the browser
+      versus desktop split.</p>
+      <div class="links">
+        <a href="/mcp">Read the skill</a>
+        <a href="/mcp/SKILL.md">SKILL.md</a>
+      </div>
+    </div>
+    <p class="meta">
+      Version 1.0.0. More skills will be listed here as they ship.<br>
+      The gateway itself lives at <a href="https://mcp.redbtn.io">mcp.redbtn.io</a>.
+    </p>
+  </div>
+</body>
+</html>
