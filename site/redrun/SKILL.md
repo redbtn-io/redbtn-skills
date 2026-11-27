@@ -1,7 +1,7 @@
 ---
 name: redrun
 description: "Use redRun (namespace redrun/default): workspaces and functions, builds, deploys, invokes, schedules, secrets, and nodes. Read this for the rules that break builds when missed: the id parameter, full replace file updates, deep merged env, and verifying a deploy actually shipped. For gateway basics and auth, read the mcp skill first at https://skills.redbtn.io/mcp."
-version: 1.0.0
+version: 1.0.1
 ---
 
 # redRun
@@ -106,6 +106,10 @@ checking before debugging the function behind it.
   `sync: true` pulls the latest code without reconfiguring;
   `redrun_workspace_git_promote` promotes a branch into the branch the
   workspace deploys, through a pull request with checks.
+- GitHub connections: `redrun_github_connections_list` and
+  `redrun_github_connection_get` read the account's GitHub connections.
+  Connection reads show a token preview only; the webhook secret is never
+  returned.
 - Secrets: `redrun_secret_list`, `redrun_secret_create`,
   `redrun_secret_get`, `redrun_secret_update`, `redrun_secret_delete`,
   scoped global, per function, or per workspace. Values are redacted by

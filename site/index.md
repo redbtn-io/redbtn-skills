@@ -6,16 +6,16 @@ Humans are welcome to read them too.
 
 Machine readable index: https://skills.redbtn.io/index.json
 
-Registry version 1.1.0.
+Registry version 1.1.1.
 
 ## Skills
 
-- [mcp](https://skills.redbtn.io/mcp) (version 1.0.0): Use the redbtn MCP
+- [mcp](https://skills.redbtn.io/mcp) (version 1.0.1): Use the redbtn MCP
   gateway, one hosted endpoint with live tools across the redbtn platform
   and the services connected to your redbtn account. Teaches the namespace
   map, the auth model, and the browser versus desktop split.
   Also served at https://skills.redbtn.io/mcp/SKILL.md
-- [redbtn](https://skills.redbtn.io/redbtn) (version 1.0.0): Use the redbtn
+- [redbtn](https://skills.redbtn.io/redbtn) (version 1.0.1): Use the redbtn
   hub, graphs, automations, streams, and runs. Teaches how work executes on
   the platform and how to inspect a run, live and after the fact.
   Also served at https://skills.redbtn.io/redbtn/SKILL.md
@@ -24,7 +24,7 @@ Registry version 1.1.0.
   Teaches the read before you write workflow and the card description,
   patch, and move gotchas.
   Also served at https://skills.redbtn.io/redboard/SKILL.md
-- [redrun](https://skills.redbtn.io/redrun) (version 1.0.0): Use redRun,
+- [redrun](https://skills.redbtn.io/redrun) (version 1.0.1): Use redRun,
   workspaces and functions, builds, deploys, invokes, and schedules.
   Teaches the id parameter, full replace file updates, deep merged env,
   and verifying a deploy actually shipped.

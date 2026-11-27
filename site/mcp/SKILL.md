@@ -1,7 +1,7 @@
 ---
-name: redbtn-mcp
+name: mcp
 description: "Use the redbtn MCP gateway: one hosted endpoint that gives an agent live tools across the redbtn platform (browser control, computer control, workspaces, boards, streams, voice) and the services a user has connected to their redbtn account (Google, Slack, Discord, Telegram, Twitch, Stripe, Plaid, Twilio, Alpaca). Read this before calling the gateway. Never guess tool names, list them live first."
-version: 1.0.0
+version: 1.0.1
 ---
 
 # redbtn MCP Gateway
@@ -39,7 +39,8 @@ Every call needs a token from your own redbtn account, sent as a header:
     Authorization: Bearer <your-token>
 
 Accepted token forms include a redbtn personal access token (it starts with
-`rpat_`) and a redbtn OAuth token (it starts with `rbt_`). To get a personal
+`rpat_`), a redbtn OAuth token (it starts with `rbt_`), a redbtn JWT, and a
+raw Google access token. To get a personal
 access token, sign in to your redbtn account at app.redbtn.io and create one
 in your account settings. Treat it like a password.
 
@@ -132,6 +133,8 @@ Chat and social:
   channels, and messages.
 - `telegram/bot`: Telegram messages.
 - `twitch/creator`, `twitch/default`: Twitch channel and stream data.
+- `redsocial/data`: redSocial: brands, media, posts, and publishing across
+  social platforms and email.
 
 Money and markets:
 
@@ -179,6 +182,21 @@ Step 4, call a tool using the exact name and arguments the list returned:
 
 If your agent framework has a native MCP client, point it at the namespace
 URL with the same Authorization header and let it run this handshake for you.
+
+## Deeper skills
+
+This skill covers the gateway itself. Four app skills go deeper on one
+product each; fetch the one for the work you are doing:
+
+- `https://skills.redbtn.io/redbtn`: the hub. Fetch it when you are
+  working with graphs, automations, streams, or runs, or inspecting what
+  a run did.
+- `https://skills.redbtn.io/redboard`: redBoard. Fetch it when you are
+  planning or tracking work on boards, columns, and cards.
+- `https://skills.redbtn.io/redrun`: redRun. Fetch it when you are
+  creating, building, deploying, or invoking workspaces and functions.
+- `https://skills.redbtn.io/redsocial`: redSocial. Fetch it when you are
+  working with brands, media, posts, or publishing.
 
 ## When something looks missing
 
