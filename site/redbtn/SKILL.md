@@ -1,7 +1,7 @@
 ---
 name: redbtn
 description: "Use the redbtn hub (namespace redbtn/default): graphs, automations, streams, and runs, plus conversations, knowledge libraries, shared state, and voice. Read this to understand how work executes on the platform and how to inspect a run, live and after the fact. For gateway basics and auth, read the mcp skill first at https://skills.redbtn.io/mcp."
-version: 1.0.1
+version: 1.0.2
 ---
 
 # redbtn hub
@@ -10,7 +10,8 @@ version: 1.0.1
 
 The hub is the engine room of the redbtn platform. The namespace is
 `redbtn/default` on the gateway at `https://mcp.redbtn.io/redbtn/default`.
-It holds 101 tools, and most of them serve four ideas:
+Its tool list is served live from the engine (about a hundred tools, and
+the count changes), and most of them serve four ideas:
 
 - **Graphs** are workflows: directed graphs of nodes that the platform
   executes. `list_graphs` discovers them, `get_graph` reads a full
