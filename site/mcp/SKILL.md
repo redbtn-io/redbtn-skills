@@ -1,7 +1,7 @@
 ---
 name: mcp
-description: "Use the redbtn MCP gateway: one hosted endpoint that gives an agent live tools across the redbtn platform (browser control, computer control, workspaces, boards, notes, streams, voice) and the services a user has connected to their redbtn account (Google, GitHub, Slack, Discord, Telegram, Twitch, Stripe, Plaid, Twilio, Alpaca). Read this before calling the gateway: it covers the URL map, auth and OAuth scopes, picking an account or a Discord bot versus user, and what each error means. Never guess tool names, list them live first."
-version: 1.2.0
+description: "Use the redbtn MCP gateway: one hosted endpoint that gives an agent live tools across the redbtn platform (browser control, computer control, workspaces, boards, notes, streams, voice) and the services a user has connected to their redbtn account (Google, GitHub, Slack, Discord, Telegram, Twitch, Stripe, Plaid, Twilio, Alpaca). Read this before calling the gateway: it covers the /all connector (search_tools, call_tool), connector setup, the URL map, auth and OAuth scopes, picking an account or a Discord bot versus user, what stays locked, and what each error means. Never guess tool names, list or search them live first."
+version: 1.3.0
 ---
 
 # redbtn MCP Gateway
@@ -14,6 +14,87 @@ provider and service, and each service is one product or service surface, for
 example `browser/default` for Chrome control or `google/gmail` for mail. Every
 service serves its own tool list live, and that list changes as the platform
 grows.
+
+## Start here: the /all connector
+
+    https://mcp.redbtn.io/all
+
+`/all` is one connector that reaches every gateway namespace. It does not load
+a thousand tool schemas into your context. Its tool list is small and fixed:
+
+- `search_tools`: find tools by what you want to do, for example
+  `{"query": "gmail search messages"}` or `{"query": "redboard list cards"}`.
+  Optionally narrow with `"namespace": "google"` or `"google/gmail"`. Each match
+  comes back with its name, namespace, description, and input schema. An empty
+  query lists the namespaces and how many tools each has.
+- `call_tool`: run a match: `{"name": "<name from search_tools>", "arguments": {...}}`,
+  with the arguments shaped by the schema search_tools showed. The result is the
+  tool's own result.
+- `load_tools`: add found tools to your own tool list for the session. Many
+  clients (Claude connectors among them) do not refresh their tool list
+  mid-conversation, so the loaded tools may never appear for you. `call_tool`
+  always works; prefer it.
+- `list_skills` and `get_skill`: the redbtn skills (this document and its
+  siblings), pinned on `/all` so you see them on connect. Call `get_skill` for
+  a service before you first use it: `"mcp"` for the gateway itself and every
+  third-party service, `"redboard"`, `"redrun"`, `"redsocial"`, `"redbtn"` for
+  one product each. `list_skills` shows what exists.
+
+The working loop on `/all`: `get_skill` for the service, `search_tools` for the
+task, `call_tool` to run it. Search again rather than guessing a name.
+
+Everything a namespace does on its own route it does through `/all` too: the
+same credential path, the same scope checks, the same per-call account
+selection, the same locks. A call through `/all` is never more powerful than
+the same call on the namespace's own URL.
+
+Choosing an account works through `call_tool` unchanged: put `connection` inside
+`arguments`, for example
+`{"name": "gmail_messages_list", "arguments": {"connection": "me@example.com", "q": "is:unread"}}`.
+See "Choosing an account" below.
+
+The skills are also served on their own at `https://mcp.redbtn.io/skills` (the
+same two tools) and as plain pages at `https://skills.redbtn.io`. All three read
+the same files, so they always agree.
+
+### Connecting /all (or any provider) as a custom connector
+
+1. Add a custom connector with the URL `https://mcp.redbtn.io/all` (or a
+   provider root such as `https://mcp.redbtn.io/google`). Keep the URL at the
+   plain root: no trailing path such as `/data`.
+2. The client discovers OAuth by itself: the first call gets a 401 pointing at
+   `/all/.well-known/oauth-protected-resource`, which names app.redbtn.io as the
+   authorization server and lists the scopes to ask for. Sign in to redbtn and
+   approve the consent screen.
+3. `/all` asks for `mcp:read`, `mcp:tools`, `connections:read`,
+   `connections:write`, and the redBoard, redNote, and redSocial read and write
+   scopes, so one consent covers every service.
+4. **After the gateway starts advertising new scopes, an existing connector does
+   not pick them up.** A grant keeps the scopes it was approved with, and a
+   token refresh adds none. Revoke the old authorization in the redbtn
+   account's authorized apps, then remove and re-add the connector.
+5. Third-party tools also need the account connected in redbtn itself
+   (Settings, then Connections). The connector sign-in proves who you are; the
+   redbtn connection holds the Google, GitHub, Discord, or other credential.
+
+Token clients can send a redbtn PAT as `Authorization: Bearer rpat_...` on a
+provider or service URL instead of signing in; see Auth below.
+
+### What stays locked
+
+Some actions are refused through any redbtn sign-in, `/all` included, whatever
+the scopes:
+
+- **Elite Entries live orders.** `eliteentries_place_live_order` and
+  `eliteentries_cancel_live_order` place and cancel real-money orders. Through a
+  redbtn sign-in they are refused before anything reaches Elite Entries ("Live
+  (real-money) orders are not available through a redbtn sign-in"). Paper
+  orders and read-only tools work. Live trading needs Elite Entries' own
+  `trade:live` grant, a live account, and "API live trading" switched on in
+  Elite Entries for that connection.
+
+Treat a refusal like this as final. Do not look for another route to the same
+action.
 
 ## Two ways to address a provider
 
@@ -220,9 +301,15 @@ Discord has two kinds of credential, and they reach different tools.
   user's own **Discord account**, through a Discord OAuth sign-in linked in
   redbtn. Served at `discord/user`. A bot connection cannot serve them, and a
   user connection cannot serve the bot tools.
-- The `/discord` root serves both sets in one tool list. Each call still needs
-  the matching connection: a user tool fails if the user never linked their
-  own Discord account, even when a bot is connected.
+- The `/discord` root (and `/all`) serves both sets in one tool list. Each call
+  still needs the matching connection: a user tool fails if the user never
+  linked their own Discord account, even when a bot is connected.
+- **There is no Discord scope to ask for.** Discord tools need
+  `connections:read` like every connected service, and nothing else from the
+  connector. A `discord_user_*` call that fails with a "no credentials" or 404
+  from the connections service means no Discord user account is linked in redbtn
+  (Settings, then Connections, then Discord). The fix is linking it there, not a
+  new scope or a reconnect. Bot tools keep working meanwhile.
 
 **Which bot?** When a user has connected more than one bot, a bot tool that
 names none uses the bot connection marked default, otherwise the most recently
@@ -412,6 +499,13 @@ header to send, or the connection that is missing.
   any tool runs: the client was pointed at a URL whose advertised scopes the
   authorization server does not accept. Point it at the provider root instead
   (`https://mcp.redbtn.io/<provider>`).
+- **On `/all`, "No tool ... in this bundle"**: the name is not exact. Run
+  `search_tools` and copy the name it returns. A name on more than one provider
+  (Slack bot and Slack user share names) comes back qualified, for example
+  `slack_bot__slack_messages_send`; use that, or pass `namespace`.
+- **On `/all`, a tool error saying a scope "can't be granted yet"**: that tool
+  needs a scope the sign-in server does not offer, so it can't run through an
+  OAuth connector. The rest of `/all` is unaffected.
 - **"Namespace not found" or "Provider not found"**: the URL path is wrong.
   Check the map, or call `/<provider>/health`.
 - **An error listing candidate browsers or machines**: more than one is online.
@@ -428,7 +522,8 @@ you write anything.
 ## Deeper skills
 
 This skill covers the gateway itself. Four app skills go deeper on one
-product each; fetch the one for the work you are doing:
+product each; read the one for the work you are doing, with `get_skill` on
+`/all` or `/skills`, or from the web:
 
 - `https://skills.redbtn.io/redbtn`: the hub. Fetch it when you are
   working with graphs, automations, streams, or runs, or inspecting what
