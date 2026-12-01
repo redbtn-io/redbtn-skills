@@ -6,16 +6,16 @@ Humans are welcome to read them too.
 
 Machine readable index: https://skills.redbtn.io/index.json
 
-Registry version 1.2.0.
+Registry version 1.3.0.
 
 ## Skills
 
-- [mcp](https://skills.redbtn.io/mcp) (version 1.1.0): Use the redbtn MCP
+- [mcp](https://skills.redbtn.io/mcp) (version 1.2.0): Use the redbtn MCP
   gateway, one hosted endpoint with live tools across the redbtn platform
   and the services connected to your redbtn account. Teaches the namespace
-  map, provider roots, auth and OAuth scopes, choosing a Google account or
-  a Discord bot versus user, the browser versus desktop split, and what
-  each error means.
+  map, provider roots, auth and OAuth scopes, choosing which connected
+  account or Discord bot a call uses, the browser versus desktop split,
+  and what each error means.
   Also served at https://skills.redbtn.io/mcp/SKILL.md
 - [redbtn](https://skills.redbtn.io/redbtn) (version 1.0.2): Use the redbtn
   hub, graphs, automations, streams, and runs. Teaches how work executes on

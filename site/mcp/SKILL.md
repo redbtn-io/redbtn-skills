@@ -1,7 +1,7 @@
 ---
 name: mcp
 description: "Use the redbtn MCP gateway: one hosted endpoint that gives an agent live tools across the redbtn platform (browser control, computer control, workspaces, boards, notes, streams, voice) and the services a user has connected to their redbtn account (Google, GitHub, Slack, Discord, Telegram, Twitch, Stripe, Plaid, Twilio, Alpaca). Read this before calling the gateway: it covers the URL map, auth and OAuth scopes, picking an account or a Discord bot versus user, and what each error means. Never guess tool names, list them live first."
-version: 1.1.0
+version: 1.2.0
 ---
 
 # redbtn MCP Gateway
@@ -106,7 +106,9 @@ Three scopes decide whether most calls work:
   bearer. Without `connections:read` the gateway can list those tools but every
   call to them fails.
 - `connections:write` is needed only to change which connected account is the
-  default (for example `google_account_use`).
+  default (the `<prefix>_account_use` tools, for example `google_account_use`
+  or `discord_bot_account_use`). Listing accounts and choosing one per call
+  need only `connections:read`.
 
 The platform services (redRun, redBoard, redSocial, redNote, and others) check
 their own product scopes; their tool descriptions and errors name them.
@@ -131,7 +133,10 @@ their own product scopes; their tool descriptions and errors name them.
   token does not add scopes. If a provider's advertised scopes changed (for
   example `connections:read` was added), revoke the old authorization in the
   redbtn account's authorized apps, then remove and re-add the connector so it
-  registers and consents again.
+  registers and consents again. Provider roots for connected services now
+  advertise `connections:read` and `connections:write`; a connector signed in
+  before `connections:write` was added can list and choose accounts per call
+  but cannot change the default until it signs in again.
 - One service has its own sign-in: `become/data` sends OAuth clients to Become's
   own authorization server with Become's own scopes, because Become members
   sign in with Become accounts.
@@ -143,8 +148,9 @@ account (Settings, then Connections). A few things follow:
 
 - If nothing is connected for that provider, the call fails with a "no
   credentials" or not found error. Connect the account in redbtn, then retry.
-- When a user has more than one connection for a provider, the gateway uses the
-  one marked default, otherwise the most recently used.
+- When a user has more than one connection for a provider and the call does not
+  name one, the gateway uses the one marked default, otherwise the most
+  recently used. See "Choosing an account" below to name one.
 - Most providers also accept a token you bring yourself, sent in a provider
   header instead of using a stored connection: `X-GitHub-Token`,
   `X-Stripe-Secret-Key`, `X-Slack-Bot-Token`, `X-Discord-Bot-Token`,
@@ -152,37 +158,53 @@ account (Settings, then Connections). A few things follow:
   descriptions and error messages name the header a provider takes. A token you
   bring is used directly and never stored.
 
-### Google: choosing an account
+### Choosing an account
 
-Users often link several Google accounts. Never assume which one a call will
-use; check.
+Users often link several accounts to one provider: several Google mailboxes,
+several Discord bots, a live and a test Stripe account. Never assume which one
+a call will use; check, then name it. Every connection-brokered provider works
+the same way:
 
-1. `google_accounts_list` lists the linked Google accounts with their
-   connectionId, email, status, and which is the default. Needs
-   `connections:read`.
-2. For a **one off call** against another account, send one of these request
-   headers with that call (or put them in `params._meta.credentials.headers`):
+1. **List.** `<prefix>_accounts_list` lists the linked accounts with their
+   connectionId, email or name, label, status, and which is the default.
+   Needs `connections:read`.
+2. **One call, by argument.** Every tool on these providers takes an optional
+   `connection` argument: a connectionId, or the account's email, name, or
+   label as the list shows it. That call acts as that account; nothing changes
+   for later calls. This is the way to choose from clients that cannot add
+   custom HTTP headers, such as Claude connectors. A value that matches more
+   than one account is refused as ambiguous rather than guessed; use the
+   connectionId then.
+3. **One call, by header.** Clients that can set headers may instead send
+   `x-redbtn-connection-id: <connectionId>` or `x-redbtn-account: <email>` on
+   the request (or in `params._meta.credentials.headers`). The connection id
+   wins over the email, and the `connection` argument wins over both.
+4. **Change the default.** `<prefix>_account_use` with a connectionId, email,
+   name, or label makes that account the default for every later call that
+   names none. Needs `connections:write`. It changes the user's default
+   everywhere, so only do it when that is what the user wants; for one task,
+   prefer the `connection` argument.
 
-       x-redbtn-connection-id: <connectionId>
-       x-redbtn-account: <email>
+The prefixes:
 
-   The connection id wins when both are present. Nothing changes for later
-   calls. If the selector matches no connection, the error lists the ones that
-   exist.
-3. To **change the default** for every later call, use `google_account_use`
-   with a connectionId or an email. Needs `connections:write`. It changes the
-   user's default everywhere, so only do it when that is what the user wants.
-4. `google_connection_status` runs a live check of each linked account and
-   reports whether its token exchange works and which Google scopes the grant
-   carries. Use it before concluding Google itself is broken.
-   `google_connection_refresh` forces a fresh exchange for one account. If the
-   stored refresh token was revoked, the only fix is re-linking that account
-   in redbtn.
+- Google: `google` (`google_accounts_list`, `google_account_use`)
+- Discord bot: `discord_bot`; Discord user: `discord_user`
+- Slack bot: `slack_bot`; Slack user: `slack_user`
+- GitHub: `github`
+- Stripe: `stripe` (on every Stripe service)
+- Telegram: `telegram`
+- Twilio: `twilio` (on every Twilio service)
+- Twitch: `twitch`
 
-The account tools are served on `google/gmail`, `google/drive`, and
-`google/calendar` (and the `/google` root), so whichever one you mounted can
-switch accounts. The selection headers are Google only; other providers have
-no per-call account selector yet.
+Alpaca and Plaid take keys from the caller directly, so there is no connection
+to choose there.
+
+Google also has `google_connection_status`, a live check of each linked account
+that reports whether its token exchange works and which Google scopes the grant
+carries; use it before concluding Google itself is broken.
+`google_connection_refresh` forces a fresh exchange for one account. If the
+stored refresh token was revoked, the only fix is re-linking that account in
+redbtn.
 
 ### Discord: bot or user
 
@@ -202,13 +224,14 @@ Discord has two kinds of credential, and they reach different tools.
   the matching connection: a user tool fails if the user never linked their
   own Discord account, even when a bot is connected.
 
-**Which bot?** When a user has connected more than one bot, every bot tool uses
-the bot connection marked default in redbtn, otherwise the most recently used
-one. There is no per-call bot selector yet. To act as a different bot, either
-the user changes the default bot connection in redbtn, or the caller sends that
-bot's token directly as `X-Discord-Bot-Token` (or `Authorization: Bot <token>`).
-Call `discord_users_get_self` first to confirm which bot you are acting as
-before you post anything.
+**Which bot?** When a user has connected more than one bot, a bot tool that
+names none uses the bot connection marked default, otherwise the most recently
+used one. To act as a particular bot, call `discord_bot_accounts_list`, then
+pass that bot's name, label, or connectionId as `connection` on each call (or
+make it the default with `discord_bot_account_use`). The same goes for linked
+Discord user accounts with `discord_user_accounts_list`. Call
+`discord_users_get_self` (with the same `connection`) to confirm which bot you
+are acting as before you post anything.
 
 ## Browser control is not desktop control
 
@@ -346,7 +369,7 @@ Step 4, call a tool using the exact name and arguments the list returned:
 
     {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "browser_list", "arguments": {}}}
 
-Extra request headers, such as the Google account selector, go on the same
+Extra request headers, such as the account selector headers, go on the same
 POST, or inside `params._meta.credentials.headers` of a `tools/call` (the
 `_meta` value wins when both are present).
 
@@ -378,9 +401,13 @@ header to send, or the connection that is missing.
 - **"No ... credentials found", or a status 404 "not found" from the
   connections service**: the user has no connection for that provider (or for
   that Discord kind: bot versus user). Connect it in redbtn, then retry.
-- **404 naming your `x-redbtn-account` or `x-redbtn-connection-id`**: the
-  selector matched no linked Google account. The error lists the ones that
-  exist.
+- **An error naming your `connection` value (or `x-redbtn-account` /
+  `x-redbtn-connection-id` header)**: it matched no linked account, or more
+  than one. Call `<prefix>_accounts_list` and pass the exact connectionId.
+- **403 `insufficient_scope` naming `connections:write` on `_account_use`**:
+  the credential can read connections but not change the default. Use the
+  `connection` argument for the calls instead, or re-consent (OAuth) or add the
+  scope (PAT).
 - **Connector sign-in fails with `invalid_scope` or "Unsupported scope"** before
   any tool runs: the client was pointed at a URL whose advertised scopes the
   authorization server does not accept. Point it at the provider root instead
