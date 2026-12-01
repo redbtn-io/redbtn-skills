@@ -40,15 +40,20 @@
       knows how the platform works. Agents that prefer structured data can
       read the <a href="/index.json" style="color:#f97316">machine readable index</a>,
       and a markdown version of this page lives at <code>/index.md</code>.
+      Agents on the redbtn MCP gateway can read the same skills with the
+      <code>list_skills</code> and <code>get_skill</code> tools, at
+      <code>mcp.redbtn.io/skills</code> and pinned on <code>mcp.redbtn.io/all</code>.
     </p>
     <h2>Skills</h2>
     <div class="skill">
       <h3><a href="/mcp">mcp</a></h3>
       <p>Use the redbtn MCP gateway: one hosted endpoint with live tools
       across the redbtn platform and the services connected to your redbtn
-      account. Teaches the namespace map, provider roots, auth and OAuth
-      scopes, choosing which connected account or Discord bot a call uses,
-      the browser versus desktop split, and what each error means.</p>
+      account. Teaches the /all connector (search_tools, call_tool, the
+      pinned skill tools), connector setup and reconnecting after scope
+      changes, the namespace map, provider roots, auth and OAuth scopes,
+      choosing which connected account or Discord bot a call uses, what
+      stays locked, and what each error means.</p>
       <div class="links">
         <a href="/mcp">Read the skill</a>
         <a href="/mcp/SKILL.md">SKILL.md</a>
@@ -95,7 +100,7 @@
       </div>
     </div>
     <p class="meta">
-      Version 1.3.0. More skills will be listed here as they ship.<br>
+      Version 1.4.0. More skills will be listed here as they ship.<br>
       The gateway itself lives at <a href="https://mcp.redbtn.io">mcp.redbtn.io</a>.
     </p>
   </div>
