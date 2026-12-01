@@ -1,7 +1,7 @@
 ---
 name: mcp
-description: "Use the redbtn MCP gateway: one hosted endpoint that gives an agent live tools across the redbtn platform (browser control, computer control, workspaces, boards, streams, voice) and the services a user has connected to their redbtn account (Google, Slack, Discord, Telegram, Twitch, Stripe, Plaid, Twilio, Alpaca). Read this before calling the gateway. Never guess tool names, list them live first."
-version: 1.0.1
+description: "Use the redbtn MCP gateway: one hosted endpoint that gives an agent live tools across the redbtn platform (browser control, computer control, workspaces, boards, notes, streams, voice) and the services a user has connected to their redbtn account (Google, GitHub, Slack, Discord, Telegram, Twitch, Stripe, Plaid, Twilio, Alpaca). Read this before calling the gateway: it covers the URL map, auth and OAuth scopes, picking an account or a Discord bot versus user, and what each error means. Never guess tool names, list them live first."
+version: 1.1.0
 ---
 
 # redbtn MCP Gateway
@@ -9,81 +9,235 @@ version: 1.0.1
 ## What this is
 
 The redbtn platform exposes its capabilities through one hosted MCP gateway at
-`mcp.redbtn.io`. The gateway speaks MCP Streamable HTTP. It is organized into
-namespaces, and each namespace is one product or service surface, for example
-`browser/default` for Chrome control or `google/gmail` for mail. Every
-namespace serves its own tool list live, and that list changes as the platform
+`mcp.redbtn.io`. The gateway speaks MCP Streamable HTTP. It is organized by
+provider and service, and each service is one product or service surface, for
+example `browser/default` for Chrome control or `google/gmail` for mail. Every
+service serves its own tool list live, and that list changes as the platform
 grows.
 
-You connect to one namespace at a time by addressing it in the URL:
+## Two ways to address a provider
 
-    https://mcp.redbtn.io/<namespace>
+Every service has its own URL:
 
-For example, `https://mcp.redbtn.io/browser/default`.
+    https://mcp.redbtn.io/<provider>/<service>
+
+for example `https://mcp.redbtn.io/google/gmail`.
+
+Every provider also has a **provider root**:
+
+    https://mcp.redbtn.io/<provider>
+
+for example `https://mcp.redbtn.io/google`. The root serves the union of all of
+that provider's services in one tool list, with the tool names unchanged, and
+routes each `tools/call` to the service that owns the tool. A provider with one
+service (for example `browser` or `github`) answers the same at the root as at
+its service URL.
+
+Which one to use:
+
+- **OAuth clients (for example a custom connector in Claude, or any client that
+  signs in through a browser): use the provider root.** `https://mcp.redbtn.io/google`,
+  `/discord`, `/github`, `/stripe`, and so on. The root advertises the scope set
+  the authorization server can actually grant for that provider, including the
+  connection scopes its tools need (see Auth below). A per-service URL may
+  advertise finer grained scope names that sign-in does not accept yet, and then
+  the connector fails before it starts.
+- **Token clients (a personal access token in a header):** either works. Use the
+  root when you want the whole provider in one connection; use a service URL when
+  you want a smaller tool list. Stripe is split into seven services because its
+  full tool list is very large, so mount only the Stripe area you need.
+
+`GET https://mcp.redbtn.io/<provider>/health` lists a provider's services and
+their tool counts without auth. `GET .../<provider>/<service>/health` lists one
+service's tool names.
 
 ## The golden rule: list first, never guess
 
-Never guess a tool name, an argument name, or a result shape. Connect to the
-namespace, call `tools/list`, read the names, descriptions, and input schemas
-the server returns, and only then call tools. A tool you remember from
-somewhere else may not exist here, may have been renamed, or may take
-different arguments. The live catalog is the only source of truth.
+Never guess a tool name, an argument name, or a result shape. Connect, call
+`tools/list`, read the names, descriptions, and input schemas the server
+returns, and only then call tools. A tool you remember from somewhere else may
+not exist here, may have been renamed, or may take different arguments. The
+live catalog is the only source of truth. Tool descriptions are written for
+agents: they often say which scope a tool needs or which tool to call first.
 
 This skill deliberately does not enumerate the tools, because any copied list
-goes stale. It teaches the map of namespaces and the working habits instead.
+goes stale. It teaches the map and the working habits instead.
 
 ## Auth
 
-Every call needs a token from your own redbtn account, sent as a header:
+Every call needs a credential from your own redbtn account, sent as a header:
 
     Authorization: Bearer <your-token>
 
-Accepted token forms include a redbtn personal access token (it starts with
-`rpat_`), a redbtn OAuth token (it starts with `rbt_`), a redbtn JWT, and a
-raw Google access token. To get a personal
-access token, sign in to your redbtn account at app.redbtn.io and create one
-in your account settings. Treat it like a password.
+Accepted forms:
+
+- a redbtn personal access token (PAT), starting with `rpat_`. Sign in at
+  app.redbtn.io and create one in your account settings. A PAT carries the
+  scopes you chose when you created it.
+- a redbtn OAuth token, starting with `rbt_`, minted when an OAuth client signs
+  in. It carries the scopes granted at consent, and it is bound to the URL it
+  was issued for (see below).
+- a redbtn JWT (a signed in session).
+- a redbtn identity token, starting with `rid_`, on the services that serve
+  identities.
+- a raw Google access token, on `google/*` only.
 
 Rules that matter:
 
-- Your token shows you only your own data, your own connected accounts, and
-  your own devices and browsers. Nothing belonging to another account is
+- Your credential shows you only your own data, your own connected accounts,
+  and your own devices and browsers. Nothing belonging to another account is
   visible to you, and that is by design.
-- A 401 almost always means the token never reached the server. Check that
-  the Authorization header was actually attached to the request before you
-  conclude the token is wrong or expired.
 - Never put a token in a URL, never print one, never log one, and never paste
   one into a file or message you share.
-- Each namespace also publishes OAuth discovery metadata at
-  `https://mcp.redbtn.io/<namespace>/.well-known/oauth-protected-resource`
-  if your client supports OAuth flows.
+- The gateway sits behind Cloudflare. Send a normal browser style User-Agent
+  header with raw HTTP requests, because some HTTP clients with default library
+  user agents get blocked at the edge.
 
-Practical note: the gateway sits behind Cloudflare. Send a normal browser
-style User-Agent header with your requests, because some HTTP clients with
-default library user agents get blocked at the edge.
+### Scopes you will actually need
+
+Three scopes decide whether most calls work:
+
+- `mcp:read` and `mcp:tools` let a client list and call tools at all.
+- `connections:read` lets the gateway fetch your stored credential for a
+  connected third party service. **Every Google, GitHub, Discord, Slack,
+  Stripe, Telegram, Twilio, and Twitch tool needs it**, because the gateway
+  holds no third party credentials of its own: on each call it asks redbtn's
+  connections service for the token of the account you connected, using your
+  bearer. Without `connections:read` the gateway can list those tools but every
+  call to them fails.
+- `connections:write` is needed only to change which connected account is the
+  default (for example `google_account_use`).
+
+The platform services (redRun, redBoard, redSocial, redNote, and others) check
+their own product scopes; their tool descriptions and errors name them.
+
+### OAuth clients and custom connectors
+
+- Discovery follows the MCP auth spec: an unauthenticated call returns 401 with
+  `WWW-Authenticate` naming the resource metadata, at
+  `https://mcp.redbtn.io/<provider>/.well-known/oauth-protected-resource` for a
+  root and `.../<provider>/<service>/.well-known/oauth-protected-resource` for a
+  service. That metadata names the authorization server (app.redbtn.io for
+  almost everything) and the scopes to request. The server supports dynamic
+  client registration and PKCE.
+- **Each URL is its own connector.** Connect one per provider root you need:
+  `/google`, `/discord`, `/github`, and so on. Browser and desktop control are
+  separate providers too (`/browser`, `/desktop`).
+- **A token is bound to where it was issued.** A token issued for
+  `https://mcp.redbtn.io/google` works on `/google` and every `/google/<service>`,
+  but not on `/discord`. Use each connector's token only at its own provider.
+- **Scopes are fixed at consent.** An existing grant keeps the scopes it was
+  granted, even after the gateway starts advertising more, and refreshing a
+  token does not add scopes. If a provider's advertised scopes changed (for
+  example `connections:read` was added), revoke the old authorization in the
+  redbtn account's authorized apps, then remove and re-add the connector so it
+  registers and consents again.
+- One service has its own sign-in: `become/data` sends OAuth clients to Become's
+  own authorization server with Become's own scopes, because Become members
+  sign in with Become accounts.
+
+## Connected services: whose account, which one
+
+Third party tools act as the accounts the user connected in their redbtn
+account (Settings, then Connections). A few things follow:
+
+- If nothing is connected for that provider, the call fails with a "no
+  credentials" or not found error. Connect the account in redbtn, then retry.
+- When a user has more than one connection for a provider, the gateway uses the
+  one marked default, otherwise the most recently used.
+- Most providers also accept a token you bring yourself, sent in a provider
+  header instead of using a stored connection: `X-GitHub-Token`,
+  `X-Stripe-Secret-Key`, `X-Slack-Bot-Token`, `X-Discord-Bot-Token`,
+  `X-Discord-User-Token`, `X-Telegram-Bot-Token`, and similar. The tool
+  descriptions and error messages name the header a provider takes. A token you
+  bring is used directly and never stored.
+
+### Google: choosing an account
+
+Users often link several Google accounts. Never assume which one a call will
+use; check.
+
+1. `google_accounts_list` lists the linked Google accounts with their
+   connectionId, email, status, and which is the default. Needs
+   `connections:read`.
+2. For a **one off call** against another account, send one of these request
+   headers with that call (or put them in `params._meta.credentials.headers`):
+
+       x-redbtn-connection-id: <connectionId>
+       x-redbtn-account: <email>
+
+   The connection id wins when both are present. Nothing changes for later
+   calls. If the selector matches no connection, the error lists the ones that
+   exist.
+3. To **change the default** for every later call, use `google_account_use`
+   with a connectionId or an email. Needs `connections:write`. It changes the
+   user's default everywhere, so only do it when that is what the user wants.
+4. `google_connection_status` runs a live check of each linked account and
+   reports whether its token exchange works and which Google scopes the grant
+   carries. Use it before concluding Google itself is broken.
+   `google_connection_refresh` forces a fresh exchange for one account. If the
+   stored refresh token was revoked, the only fix is re-linking that account
+   in redbtn.
+
+The account tools are served on `google/gmail`, `google/drive`, and
+`google/calendar` (and the `/google` root), so whichever one you mounted can
+switch accounts. The selection headers are Google only; other providers have
+no per-call account selector yet.
+
+### Discord: bot or user
+
+Discord has two kinds of credential, and they reach different tools.
+
+- **Bot tools** are the bulk of the Discord surface: guilds, channels,
+  messages, members, roles, threads, webhooks, application commands, and the
+  `discord_users_*` tools (for example `discord_users_get_self` returns the bot
+  itself). They act as a **Discord bot** the user connected in redbtn. Served at
+  `discord/bot`; `discord/default` is the same thing under an older name.
+- **User tools** are named `discord_user_*` (singular `user`), for example
+  `discord_user_get_me` and `discord_user_get_my_guilds`. They act as the
+  user's own **Discord account**, through a Discord OAuth sign-in linked in
+  redbtn. Served at `discord/user`. A bot connection cannot serve them, and a
+  user connection cannot serve the bot tools.
+- The `/discord` root serves both sets in one tool list. Each call still needs
+  the matching connection: a user tool fails if the user never linked their
+  own Discord account, even when a bot is connected.
+
+**Which bot?** When a user has connected more than one bot, every bot tool uses
+the bot connection marked default in redbtn, otherwise the most recently used
+one. There is no per-call bot selector yet. To act as a different bot, either
+the user changes the default bot connection in redbtn, or the caller sends that
+bot's token directly as `X-Discord-Bot-Token` (or `Authorization: Bot <token>`).
+Call `discord_users_get_self` first to confirm which bot you are acting as
+before you post anything.
 
 ## Browser control is not desktop control
 
-Two namespaces sound alike and share nothing:
+Two providers sound alike and share nothing:
 
 - `browser/default` controls a Chrome browser through the redbtn Browser
   extension. Its tools are named `browser_*`. Use it to open tabs, read
   pages, click, type, fill forms, and take screenshots of pages.
-- `desktop/default` controls a whole computer, mouse, keyboard, windows, and
-  desktop screenshots, through the redbtn Desktop app. Its tools are named
-  `desktop_*`.
+- `desktop/default` controls a whole computer, mouse, keyboard, windows,
+  shell, and desktop screenshots, through the redbtn Desktop app (or the redbtn
+  CLI on that machine). Its tools are named `desktop_*`.
 
-Loading one namespace gives you none of the other namespace's tools. If you
-are looking for browser tools and cannot see any, you are connected to the
-wrong namespace, most often `desktop/default`. Connect to `browser/default`
-and call `tools/list` there. Do not wait for browser tools to appear inside
-another namespace, because they never will.
+Loading one gives you none of the other's tools. If you are looking for browser
+tools and cannot see any, you are connected to the wrong provider, most often
+`desktop`. Connect to `browser/default` and call `tools/list` there. Do not wait
+for browser tools to appear inside another namespace, because they never will.
+
+**Which browser, which computer.** Every targeted browser tool takes an
+optional `browser`, and every desktop tool takes an optional `machine`. Either
+accepts an environment id, an install id, an id prefix, or part of the
+registered name. With exactly one online it is inferred. With several online
+and no value, or a value that matches more than one or none, the call is an
+error that lists the candidates. It never guesses. So when a user has more than
+one, call `browser_list` or `desktop_list` first and pass the target on every
+call.
 
 How browser work flows:
 
-1. `browser_list` returns the browsers connected under your account. When
-   more than one browser is connected, every later call must name which
-   browser to use.
+1. `browser_list` returns the browsers connected under your account.
 2. `browser_tabs` lists the open tabs in that browser. Pick a tab id.
 3. `browser_snapshot` returns the page as a list of elements with refs. This
    is your eyes. Use it instead of guessing coordinates.
@@ -91,15 +245,17 @@ How browser work flows:
    snapshot returned. Snapshot again after navigation or large page changes,
    because refs go stale.
 
-One more reading lesson: if `browser_list` returns an empty list, that means
-no browser is connected and heartbeating under your account yet. It never
-means the browser tools are missing. Connect the extension under the same
-account and list again.
+If `browser_list` or `desktop_list` returns an empty list, nothing is connected
+and heartbeating under your account yet. It never means the tools are missing.
+Connect the extension or app under the same account and list again. A desktop
+call refused with `capability_disabled` means the user switched that sense off
+on the machine itself; that is the user's setting, not an outage.
 
 ## Namespace map
 
-This map is a guide, not gospel. The live `tools/list` in each namespace is
-the truth, and new namespaces appear over time.
+This map is a guide, not gospel. The live `tools/list` is the truth, and new
+services appear over time. `GET https://mcp.redbtn.io/<provider>/health` shows
+a provider's current services.
 
 The platform itself:
 
@@ -108,39 +264,49 @@ The platform itself:
 - `redrun/default`: workspaces and functions. Create, build, deploy, invoke,
   schedules, and logs.
 - `redboard/data`: boards, columns, and cards for planning and tracking work.
+- `rednote/data`: redNote workspaces, pages, chat channels, messages,
+  attachments, and webhook triggers.
+- `redsocial/data`: redSocial: brands, media, posts, and publishing across
+  social platforms and email.
 - `reddeck/data`: card decks and collections.
 - `atlas/data`: the Atlas data surface.
 - `eliteentries/data`: Elite Entries business data.
-- `become/data`: the Become fitness app data.
+- `become/data`: the Become fitness app data (its own sign-in, see Auth).
 
 Browsers and computers:
 
 - `browser/default`: Chrome control through the redbtn Browser extension.
 - `desktop/default`: whole computer control through redbtn Desktop.
 
-Google, acting on the Google accounts the user linked to their redbtn
-account:
+Google, acting on the Google accounts the user linked (root `/google`):
 
-- `google/gmail`: mail, search, read, send, labels.
+- `google/gmail`: mail, search, read, send, labels, drafts.
 - `google/calendar`: calendars and events.
-- `google/drive`: files, folders, Docs, and Sheets.
+- `google/drive`: files and folders, plus Docs and Sheets.
+- `google/slides`: Slides decks.
+- `google/forms`: Forms and their responses.
+- `google/contacts`: contacts.
+- `google/tasks`: task lists and tasks.
+
+Code:
+
+- `github/default`: GitHub repos, branches, commits, pull requests, issues,
+  checks, and Actions, as the user's connected GitHub account (root `/github`).
 
 Chat and social:
 
-- `slack/bot`, `slack/default`, `slack-user/default`: Slack messages and
-  channels.
-- `discord/bot`, `discord/default`, `discord/user`: Discord servers,
-  channels, and messages.
+- `slack/bot` (also `slack/default`): Slack as the connected Slack bot.
+- `slack-user/default`: Slack as the user's own Slack account.
+- `discord/bot` (also `discord/default`): Discord as the connected bot.
+- `discord/user`: Discord as the user's own Discord account. See Discord above.
 - `telegram/bot`: Telegram messages.
-- `twitch/creator`, `twitch/default`: Twitch channel and stream data.
-- `redsocial/data`: redSocial: brands, media, posts, and publishing across
-  social platforms and email.
+- `twitch/creator` (also `twitch/default`): Twitch channel and stream data.
 
 Money and markets:
 
 - `stripe/billing`, `stripe/catalog`, `stripe/checkout`,
   `stripe/customers`, `stripe/payments`, `stripe/platform`,
-  `stripe/reporting`: the Stripe surfaces, split by area.
+  `stripe/reporting`: the Stripe surfaces, split by area (root `/stripe`).
 - `plaid/default`: linked bank accounts, balances, and transactions.
 - `alpaca/default`: brokerage account and market data.
 
@@ -152,9 +318,9 @@ Phone and messaging:
 
 ## A minimal session, raw HTTP
 
-MCP Streamable HTTP means you POST JSON-RPC messages to the namespace URL.
-Keep the `Mcp-Session-Id` response header from the initialize call and send
-it back on later requests. Responses may arrive as plain JSON or as a
+MCP Streamable HTTP means you POST JSON-RPC messages to the URL. Keep the
+`Mcp-Session-Id` response header from the initialize call, if one is returned,
+and send it back on later requests. Responses may arrive as plain JSON or as a
 `text/event-stream` of `data:` lines, so handle both.
 
 Step 1, initialize:
@@ -180,8 +346,57 @@ Step 4, call a tool using the exact name and arguments the list returned:
 
     {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "browser_list", "arguments": {}}}
 
-If your agent framework has a native MCP client, point it at the namespace
-URL with the same Authorization header and let it run this handshake for you.
+Extra request headers, such as the Google account selector, go on the same
+POST, or inside `params._meta.credentials.headers` of a `tools/call` (the
+`_meta` value wins when both are present).
+
+If your agent framework has a native MCP client, point it at the URL with the
+same Authorization header and let it run this handshake for you.
+
+## Troubleshooting: what the errors mean
+
+Read the whole error. The gateway's messages name the missing scope, the
+header to send, or the connection that is missing.
+
+- **HTTP 401, "Authorization required"**: no credential reached the gateway.
+  Check the Authorization header was actually attached (some clients drop
+  headers on redirect or on a different host) and that it is a single
+  `Bearer <token>` value.
+- **HTTP 401 with `error="invalid_token"`**: a credential arrived but is
+  expired, revoked, or bound to another URL (an OAuth token from the `/google`
+  connector used at `/discord`, for example). An OAuth client should sign in
+  again; with a PAT, create a new one.
+- **"Bearer token rejected by redbtn" or "rejected by the upstream connection
+  service"** on a third party tool: redbtn's connections service refused your
+  token while the gateway fetched the stored credential. Usually the
+  authorization behind the token was revoked; sign in again.
+- **HTTP 403 with `error="insufficient_scope"`** (JSON-RPC code -32002): the
+  token is valid but lacks the scope named in `required_scope`. For third party
+  tools it is almost always `connections:read`. A PAT needs that scope added;
+  an OAuth connector needs a fresh consent (revoke, remove, re-add) because the
+  old grant keeps its old scopes.
+- **"No ... credentials found", or a status 404 "not found" from the
+  connections service**: the user has no connection for that provider (or for
+  that Discord kind: bot versus user). Connect it in redbtn, then retry.
+- **404 naming your `x-redbtn-account` or `x-redbtn-connection-id`**: the
+  selector matched no linked Google account. The error lists the ones that
+  exist.
+- **Connector sign-in fails with `invalid_scope` or "Unsupported scope"** before
+  any tool runs: the client was pointed at a URL whose advertised scopes the
+  authorization server does not accept. Point it at the provider root instead
+  (`https://mcp.redbtn.io/<provider>`).
+- **"Namespace not found" or "Provider not found"**: the URL path is wrong.
+  Check the map, or call `/<provider>/health`.
+- **An error listing candidate browsers or machines**: more than one is online.
+  Pass `browser` or `machine` explicitly.
+- **The tools you expected are not in the list**: you are on the wrong
+  provider or service (browser versus desktop, bot versus user). Check the URL
+  and list again. An empty result from a list style tool means nothing is
+  connected or created under your account yet, not that the feature is absent.
+
+Two habits save the most time: check the credential's scopes before blaming the
+upstream service, and confirm which account (or bot) you are acting as before
+you write anything.
 
 ## Deeper skills
 
@@ -198,24 +413,15 @@ product each; fetch the one for the work you are doing:
 - `https://skills.redbtn.io/redsocial`: redSocial. Fetch it when you are
   working with brands, media, posts, or publishing.
 
-## When something looks missing
-
-- Check which namespace you are connected to. Most "the tools do not exist"
-  reports are a browser task attempted inside `desktop/default`, or the
-  reverse.
-- Call `tools/list` in the namespace you are in and read what is actually
-  there before concluding anything is absent.
-- An empty result from a list style tool usually means nothing is connected
-  or created under your account yet, not that the platform lacks the feature.
-
 ## Conduct
 
 - Respect rate limits. If the server tells you to slow down, slow down. Do
-  not retry in a tight loop.
+  not retry in a tight loop, and do not retry an auth error unchanged: a
+  401 or 403 will fail the same way until the credential changes.
 - Before driving a browser, take the lock with `browser_acquire_lock`, and
   release it with `browser_release_lock` when you are done, so two agents do
-  not fight over one browser.
-- Read before you write. List, inspect, and confirm your target before you
-  change anything.
+  not fight over one browser. Desktop has the same pair.
+- Read before you write. List, inspect, and confirm your target (and the
+  account or bot you are acting as) before you change anything.
 - Never print or log your token, and never include it in screenshots, files,
   or messages.
